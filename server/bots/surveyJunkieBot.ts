@@ -1,4 +1,6 @@
 import puppeteer, { Browser, Page } from 'puppeteer';
+import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
 
 interface BotOptions {
   email?: string;
@@ -21,9 +23,15 @@ const randomDelay = (min: number, max: number): Promise<void> => {
 
 // Simulate human-like typing
 async function humanTypeText(page: Page, selector: string, text: string) {
-  await page.waitForSelector(selector, { timeout: 10000 });
+  await page.waitForSelector(selector, { timeout: 15000 });
   await page.click(selector);
   await randomDelay(100, 300);
+  
+  // Clear any existing text first
+  await page.evaluate((sel) => {
+    const input = document.querySelector(sel) as HTMLInputElement;
+    if (input) input.value = '';
+  }, selector);
   
   for (const char of text) {
     await page.type(selector, char, { delay: Math.random() * 100 + 50 });
@@ -74,14 +82,37 @@ async function setupStealthMode(page: Page) {
 // Login to Survey Junkie
 async function login(page: Page, email: string, password: string): Promise<void> {
   console.log('Navigating to login page...');
-  await page.goto(LOGIN_URL, { waitUntil: 'networkidle2' });
-  await randomDelay(1000, 2000);
+  await page.goto(LOGIN_URL, { waitUntil: 'networkidle2', timeout: 60000 });
+  
+  // Wait extra time for React to render the form
+  await randomDelay(3000, 4000);
 
-  console.log('Entering credentials...');
-  await humanTypeText(page, 'input[type="email"], input[name="email"]', email);
+  console.log('Looking for input fields...');
+  
+  // Wait for any input fields to appear
+  await page.waitForSelector('input', { timeout: 10000 });
+  
+  // Get all input fields on the page
+  const inputs = await page.$$('input');
+  console.log(`Found ${inputs.length} input fields`);
+  
+  if (inputs.length < 2) {
+    console.error('Not enough input fields found');
+    await page.screenshot({ path: 'login-error.png' });
+    throw new Error('Login form not fully loaded');
+  }
+  
+  // First visible input is typically email, second is password
+  console.log('Entering email...');
+  await inputs[0].click();
+  await randomDelay(300, 500);
+  await inputs[0].type(email, { delay: Math.random() * 100 + 50 });
   await randomDelay(500, 1000);
   
-  await humanTypeText(page, 'input[type="password"], input[name="password"]', password);
+  console.log('Entering password...');
+  await inputs[1].click();
+  await randomDelay(300, 500);
+  await inputs[1].type(password, { delay: Math.random() * 100 + 50 });
   await randomDelay(500, 1000);
 
   console.log('Submitting login form...');
@@ -102,18 +133,64 @@ async function login(page: Page, email: string, password: string): Promise<void>
   });
   
   if (submitButton) {
-    await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30000 });
+    try {
+      await page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 45000 });
+      console.log('Navigation after login completed');
+    } catch (err: any) {
+      console.log('Navigation timeout or page closed, checking current state...');
+      
+      // Check if page is still open
+      try {
+        const currentUrl = page.url();
+        console.log(`Current URL: ${currentUrl}`);
+        
+        // Try to get page title to confirm page is responsive
+        const title = await page.title();
+        console.log(`Page title: ${title}`);
+        
+        if (currentUrl.includes('/login') || currentUrl.includes('/signin')) {
+          await page.screenshot({ path: 'after-login.png' });
+          
+          // Still on login page - check for error message
+          const errorMessage = await page.evaluate(() => {
+            const body = document.body.innerText.toLowerCase();
+            if (body.includes('incorrect') || body.includes('invalid') || body.includes('failed')) {
+              return document.body.innerText;
+            }
+            return null;
+          });
+          
+          if (errorMessage) {
+            throw new Error(`Login failed: ${errorMessage}`);
+          } else {
+            throw new Error('Login appears to have failed - still on login page');
+          }
+        }
+        
+        // If we're not on login page, assume login succeeded
+        console.log('Login appears successful despite navigation timeout');
+      } catch (pageErr: any) {
+        // Page might have closed - this could be expected behavior
+        if (pageErr.message && pageErr.message.includes('closed')) {
+          console.log('Page closed after login - this might be expected. Checking if browser is still open...');
+          // Browser might still be open with a new page
+          throw new Error('Login page closed unexpectedly - possible bot detection or session issue');
+        } else {
+          throw pageErr;
+        }
+      }
+    }
   } else {
     // Fallback to regular selector
     await Promise.all([
-      page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30000 }),
+      page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 45000 }),
       page.click('button[type="submit"]'),
     ]);
   }
   
-  await randomDelay(1000, 2000);
+  await randomDelay(2000, 3000);
 
-  console.log('Login successful!');
+  console.log('Login step completed!');
 }
 
 // Find and start the first available survey
@@ -298,8 +375,20 @@ async function runBot(options: BotOptions) {
   }
 
   console.log('Launching browser...');
+  
+  // Find system Chromium path
+  let executablePath: string | undefined;
+  try {
+    const { stdout } = await promisify(exec)('which chromium');
+    executablePath = stdout.trim();
+    console.log(`Using Chromium at: ${executablePath}`);
+  } catch (err) {
+    console.log('Using default Puppeteer Chrome');
+  }
+  
   const browser: Browser = await puppeteer.launch({
     headless: headless,
+    executablePath: executablePath,
     args: [
       '--no-sandbox',
       '--disable-setuid-sandbox',
