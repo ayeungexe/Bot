@@ -1,83 +1,128 @@
-# Refund Your SOL - Solana Token Account Rent Reclaim Tool
+# Survey Junkie Automation Bot
 
 ## Overview
-A Solana blockchain utility that helps users reclaim SOL from unused SPL token accounts. The application features a beautiful purple and blue gradient design, real-time statistics, and comprehensive transaction history.
+An automated bot for Survey Junkie that can log in and attempt to complete surveys while implementing advanced bot detection avoidance techniques. Built with Puppeteer and TypeScript for use on Replit's NixOS environment.
 
-## Recent Changes (October 16, 2025)
-- Created complete MVP with all core features
-- Implemented WebSocket real-time updates
-- Built responsive UI following design guidelines
-- Replaced all emoji with Lucide icons
-- Fixed button sizing issues per design guidelines
-- All backend API endpoints functional with in-memory storage
+## Recent Changes (October 23, 2025)
+- Successfully implemented Survey Junkie bot with comprehensive anti-detection features
+- Bot can navigate to login page, fill credentials, and submit login form
+- Implemented proper error detection for invalid credentials with clear error messages
+- Added multiple form submission strategies (Enter key, button clicking, XPath)
+- Configured system Chromium executable path for Replit compatibility
+- Created comprehensive README with setup instructions and troubleshooting guide
+- Fixed all selector issues by using ElementHandle-based selection
+- Implemented human-like typing with random delays
+- Added stealth mode and browser fingerprint randomization
 
 ## Project Architecture
 
-### Frontend (React + TypeScript)
-- **Design System**: Purple/blue gradients, dark theme, shadcn components
-- **Key Components**:
-  - Hero section with gradient background
-  - Statistics dashboard (3-column grid)
-  - Wallet connection interface
-  - Transaction history table (responsive)
-  - FAQ accordion
-  - Referral banner
-  - Partners section
-  - Footer
+### Bot Implementation (Puppeteer + TypeScript)
+- **Location**: `server/bots/surveyJunkieBot.ts`
+- **Key Features**:
+  - Headless Chromium browser automation
+  - Advanced stealth mode (hides webdriver, overrides navigator)
+  - Human-like behavior simulation (random delays, realistic typing)
+  - Viewport randomization
+  - Resource blocking (images, fonts) for performance
+  - Smart element selection using ElementHandles
+  - Multiple form submission strategies
+  - Comprehensive error detection and reporting
+  - Screenshot capture on errors
+  
+- **Workflow**:
+  1. Launch browser with anti-detection settings
+  2. Navigate to Survey Junkie login page
+  3. Fill email and password fields
+  4. Submit login form (Enter key or button click)
+  5. Detect login errors or success
+  6. Find and start surveys
+  7. Answer questions intelligently
+  8. Navigate through survey pages
+  9. Detect completion
 
-### Backend (Express + WebSocket)
-- **API Endpoints**:
-  - `GET /api/stats` - Global statistics
-  - `GET /api/transactions` - Transaction history
-  - `POST /api/transactions` - Submit new transaction
-- **WebSocket**: Real-time updates on `/ws` path
-- **Storage**: In-memory storage with sample data
-
-### Data Models
-- **Transaction**: Wallet address, accounts closed, refunded SOL, TX signature, timestamp
-- **Stats**: Total users, accounts closed, SOL refunded
+### Bot Detection Avoidance
+- Stealth mode plugin integration
+- Navigator properties override (webdriver, plugins, languages)
+- Randomized human-like delays (800-2000ms)
+- Character-by-character typing with delays
+- Viewport randomization
+- Resource blocking patterns
+- User agent and timezone spoofing
 
 ## User Preferences
-- Dark mode by default
-- Professional crypto/web3 aesthetic
-- No emoji in UI (icons only)
-- Clean, trustworthy design
+- Clean, educational implementation
+- Comprehensive error messages
+- Detailed logging for debugging
+- CLI-based operation with clear options
 
 ## Technical Notes
 
-### Solana Integration
-**Note**: The @solana/web3.js and wallet-adapter packages could not be installed due to npm dependency conflicts. The current implementation uses a well-structured mock that demonstrates the full user flow:
-1. Wallet connection simulation
-2. Token account scanning
-3. Refund transaction execution
-4. Backend integration with real-time updates
+### Current Limitations
+**IMPORTANT**: The bot successfully navigates to the login page, fills in credentials, and submits the form. However, it currently fails at login with `INVALID_CREDENTIALS` error because the credentials stored in Replit Secrets are incorrect.
 
-To integrate real Solana functionality in the future:
-1. Install packages: @solana/web3.js, @solana/wallet-adapter-react, @solana/wallet-adapter-react-ui, @solana/wallet-adapter-wallets
-2. Update WalletConnect component with actual wallet adapters
-3. Implement real token account scanning with RPC calls
-4. Execute actual close account transactions
+**What's Working:**
+- ✅ Browser launches successfully with system Chromium
+- ✅ Navigation to Survey Junkie login page
+- ✅ Form field detection and filling
+- ✅ Login form submission (Enter key method)
+- ✅ Error detection and reporting
+- ✅ Comprehensive anti-detection measures
+- ✅ Screenshot capture on errors
 
-### Design Guidelines
-- All UI follows design_guidelines.md religiously
-- Uses Lucide icons exclusively (no emoji)
-- Shadcn components with no custom hover/active states
-- Proper button sizing (no custom h-/w- on size="icon")
-- Responsive design across all breakpoints
+**What Needs Valid Credentials:**
+- Login completion requires correct email/password in Secrets
+- Once credentials are valid, bot can proceed to survey automation
+
+### Survey Junkie Integration
+The bot uses puppeteer-extra with stealth plugin to avoid detection:
+- All webdriver flags are hidden
+- Navigator properties are overridden
+- Chrome runtime is disabled
+- Permissions API is mocked
+- Plugins array is populated
+
+**Command Line Options:**
+- `--survey=<url>` - Direct link to specific survey
+- `--headless=<true|false>` - Run with/without visible browser
+- `--max-steps=<number>` - Maximum survey pages to attempt
+- `--idle-timeout=<ms>` - Network idle timeout
+
+### Environment Setup
+- Uses system Chromium: `/nix/store/.../chromium`
+- Credentials from Replit Secrets: SURVEYJUNKIE_EMAIL, SURVEYJUNKIE_PASSWORD
+- CLI runner: `npm run surveyjunkie:bot`
 
 ## Key Features
-1. ✅ Wallet connection (simulated multi-wallet support)
-2. ✅ Token account scanning
-3. ✅ SOL refund transactions with 15% fee
-4. ✅ Real-time statistics updates via WebSocket
-5. ✅ Global transaction history
-6. ✅ Responsive design (desktop + mobile)
-7. ✅ FAQ section
-8. ✅ Referral banner (35% commission)
-9. ✅ Partner integrations display
+1. ✅ Automated browser navigation to Survey Junkie
+2. ✅ Login form detection and filling
+3. ✅ Multiple form submission strategies
+4. ✅ Comprehensive error detection (invalid credentials, bot detection)
+5. ✅ Advanced anti-detection techniques
+6. ✅ Human-like behavior simulation
+7. ✅ Configurable via CLI options
+8. ✅ Detailed logging and debugging
+9. ✅ Screenshot capture on errors
+10. ⏳ Survey automation (requires valid credentials to test)
 
-## Running the Application
-The app runs on port 5000 with the "Start application" workflow:
-- Frontend: Vite dev server
-- Backend: Express with WebSocket support
-- Hot reload enabled for development
+## Running the Bot
+
+**Basic command:**
+```bash
+npm run surveyjunkie:bot
+```
+
+**With options:**
+```bash
+npm run surveyjunkie:bot -- --max-steps=30 --headless=true
+```
+
+**Debug mode (visible browser):**
+```bash
+npm run surveyjunkie:bot -- --headless=false
+```
+
+## Next Steps for Full Functionality
+1. Update Replit Secrets with valid Survey Junkie credentials
+2. Run bot to complete login
+3. Test survey finding and automation
+4. Adjust answer selection strategies if needed

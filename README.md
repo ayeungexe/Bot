@@ -20,12 +20,14 @@ npm install
 
 ### Step 2: Set Your Credentials
 
+**⚠️ IMPORTANT:** You must have a valid Survey Junkie account with correct login credentials. The bot will verify your credentials during login and will fail with `INVALID_CREDENTIALS` error if they are incorrect.
+
 You can provide your Survey Junkie credentials in two ways:
 
 **Option A: Environment Variables (Recommended for Replit)**
 
 Set these in the Replit Secrets tab:
-- `SURVEYJUNKIE_EMAIL` - Your Survey Junkie email
+- `SURVEYJUNKIE_EMAIL` - Your Survey Junkie email address
 - `SURVEYJUNKIE_PASSWORD` - Your Survey Junkie password
 
 **Option B: Command Line**
@@ -106,16 +108,30 @@ The bot follows this workflow:
 6. **Repeat** - Continues until survey complete or max steps reached
 7. **Complete** - Detects completion text and finishes
 
-## 🐛 Debugging
+## 🐛 Debugging & Common Errors
 
-If the bot isn't working:
+### Common Error Messages:
+
+**`INVALID_CREDENTIALS`**
+- **Cause:** Email and password combination is incorrect
+- **Solution:** Double-check your Survey Junkie email and password in Replit Secrets. Log in manually at https://app.surveyjunkie.com/ to verify they work.
+
+**`Login page closed unexpectedly`**
+- **Cause:** Possible bot detection by Survey Junkie
+- **Solution:** Survey Junkie may have detected automated activity. Try again later or use a different approach.
+
+**`Navigation timeout`**
+- **Cause:** Page is loading slowly or stuck
+- **Solution:** Increase timeout with `--idle-timeout=60000`
+
+### General Debugging Steps:
 
 1. **Run with visible browser:**
    ```bash
    npm run surveyjunkie:bot -- --headless=false
    ```
 
-2. **Check your credentials** - Make sure email/password are correct
+2. **Verify credentials work** - Log in manually at https://app.surveyjunkie.com/
 
 3. **Increase timeouts** - Some surveys load slowly:
    ```bash
@@ -123,6 +139,8 @@ If the bot isn't working:
    ```
 
 4. **Check console output** - The bot logs each step it takes
+
+5. **Check screenshots** - If errors occur, the bot saves screenshots for debugging
 
 ## 📁 File Structure
 

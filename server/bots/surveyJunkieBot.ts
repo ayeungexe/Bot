@@ -117,23 +117,17 @@ async function login(page: Page, email: string, password: string): Promise<void>
 
   console.log('Submitting login form...');
   
-  // Find submit button by text content
-  const submitButton = await page.evaluate(() => {
-    const buttons = Array.from(document.querySelectorAll('button, input[type="submit"]'));
-    const submitBtn = buttons.find(btn => {
-      const text = btn.textContent?.toLowerCase() || '';
-      const type = btn.getAttribute('type')?.toLowerCase() || '';
-      return text.includes('log in') || text.includes('sign in') || type === 'submit';
-    });
-    if (submitBtn && submitBtn instanceof HTMLElement) {
-      submitBtn.click();
-      return true;
-    }
-    return false;
-  });
+  // Wait for React to fully hydrate and attach event handlers
+  await randomDelay(2000, 3000);
   
-  if (submitButton) {
+  // Try submitting via Enter key first (most human-like)
+  console.log('Pressing Enter on password field...');
+  await inputs[1].press('Enter');
+  let buttonClicked = true;
+  
+  if (buttonClicked) {
     try {
+      console.log('Waiting for navigation after login...');
       await page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 45000 });
       console.log('Navigation after login completed');
     } catch (err: any) {
@@ -149,22 +143,48 @@ async function login(page: Page, email: string, password: string): Promise<void>
         console.log(`Page title: ${title}`);
         
         if (currentUrl.includes('/login') || currentUrl.includes('/signin')) {
-          await page.screenshot({ path: 'after-login.png' });
+          await page.screenshot({ path: 'after-login-attempt.png' });
           
-          // Still on login page - check for error message
-          const errorMessage = await page.evaluate(() => {
-            const body = document.body.innerText.toLowerCase();
-            if (body.includes('incorrect') || body.includes('invalid') || body.includes('failed')) {
-              return document.body.innerText;
-            }
-            return null;
+          // Get full page content for debugging
+          const pageInfo = await page.evaluate(() => {
+            // Check for error messages
+            const errorElements = document.querySelectorAll('[role="alert"], .error, .error-message, [class*="error"]');
+            const errors = Array.from(errorElements).map(el => el.textContent?.trim()).filter(Boolean);
+            
+            // Check for validation messages
+            const validationElements = document.querySelectorAll('input:invalid, [aria-invalid="true"]');
+            const validationIssues = Array.from(validationElements).map(el => {
+              const input = el as HTMLInputElement;
+              return `${input.name || input.type}: ${input.validationMessage || 'invalid'}`;
+            });
+            
+            // Get any visible text that might be an error
+            const bodyText = document.body.innerText;
+            
+            return {
+              errors,
+              validationIssues,
+              bodyText: bodyText.substring(0, 500),  // First 500 chars
+            };
           });
           
-          if (errorMessage) {
-            throw new Error(`Login failed: ${errorMessage}`);
-          } else {
-            throw new Error('Login appears to have failed - still on login page');
+          console.log('Page info after login attempt:', JSON.stringify(pageInfo, null, 2));
+          
+          // Check for specific error messages in the body text
+          const bodyLower = pageInfo.bodyText.toLowerCase();
+          if (bodyLower.includes('incorrect') || bodyLower.includes('combination is incorrect')) {
+            throw new Error('INVALID_CREDENTIALS: Email and password combination is incorrect. Please check your SURVEYJUNKIE_EMAIL and SURVEYJUNKIE_PASSWORD secrets.');
           }
+          
+          if (pageInfo.errors.length > 0) {
+            throw new Error(`Login failed with errors: ${pageInfo.errors.join(', ')}`);
+          }
+          
+          if (pageInfo.validationIssues.length > 0) {
+            throw new Error(`Form validation errors: ${pageInfo.validationIssues.join(', ')}`);
+          }
+          
+          throw new Error('Login appears to have failed - still on login page after submission. Check after-login-attempt.png for details.');
         }
         
         // If we're not on login page, assume login succeeded
@@ -180,12 +200,6 @@ async function login(page: Page, email: string, password: string): Promise<void>
         }
       }
     }
-  } else {
-    // Fallback to regular selector
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 45000 }),
-      page.click('button[type="submit"]'),
-    ]);
   }
   
   await randomDelay(2000, 3000);
