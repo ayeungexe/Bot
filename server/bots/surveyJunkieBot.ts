@@ -1,0 +1,378 @@
+import puppeteer, { Browser, Page } from 'puppeteer';
+
+interface BotOptions {
+  email?: string;
+  password?: string;
+  surveyUrl?: string;
+  headless?: boolean;
+  maxSteps?: number;
+  idleTimeout?: number;
+}
+
+const SURVEY_JUNKIE_BASE = 'https://app.surveyjunkie.com';
+const LOGIN_URL = `${SURVEY_JUNKIE_BASE}/login`;
+const DASHBOARD_URL = `${SURVEY_JUNKIE_BASE}/surveys`;
+
+// Random delay to simulate human behavior
+const randomDelay = (min: number, max: number): Promise<void> => {
+  const delay = Math.floor(Math.random() * (max - min + 1)) + min;
+  return new Promise(resolve => setTimeout(resolve, delay));
+};
+
+// Simulate human-like typing
+async function humanTypeText(page: Page, selector: string, text: string) {
+  await page.waitForSelector(selector, { timeout: 10000 });
+  await page.click(selector);
+  await randomDelay(100, 300);
+  
+  for (const char of text) {
+    await page.type(selector, char, { delay: Math.random() * 100 + 50 });
+  }
+  await randomDelay(200, 500);
+}
+
+// Setup stealth mode to avoid bot detection
+async function setupStealthMode(page: Page) {
+  // Override navigator.webdriver
+  await page.evaluateOnNewDocument(() => {
+    Object.defineProperty(navigator, 'webdriver', {
+      get: () => false,
+    });
+  });
+
+  // Override Chrome runtime
+  await page.evaluateOnNewDocument(() => {
+    (window as any).chrome = {
+      runtime: {},
+    };
+  });
+
+  // Override permissions
+  await page.evaluateOnNewDocument(() => {
+    const originalQuery = window.navigator.permissions.query;
+    (window.navigator.permissions as any).query = (parameters: any) =>
+      parameters.name === 'notifications'
+        ? Promise.resolve({ state: Notification.permission } as PermissionStatus)
+        : originalQuery(parameters);
+  });
+
+  // Override plugins
+  await page.evaluateOnNewDocument(() => {
+    Object.defineProperty(navigator, 'plugins', {
+      get: () => [1, 2, 3, 4, 5],
+    });
+  });
+
+  // Override languages
+  await page.evaluateOnNewDocument(() => {
+    Object.defineProperty(navigator, 'languages', {
+      get: () => ['en-US', 'en'],
+    });
+  });
+}
+
+// Login to Survey Junkie
+async function login(page: Page, email: string, password: string): Promise<void> {
+  console.log('Navigating to login page...');
+  await page.goto(LOGIN_URL, { waitUntil: 'networkidle2' });
+  await randomDelay(1000, 2000);
+
+  console.log('Entering credentials...');
+  await humanTypeText(page, 'input[type="email"], input[name="email"]', email);
+  await randomDelay(500, 1000);
+  
+  await humanTypeText(page, 'input[type="password"], input[name="password"]', password);
+  await randomDelay(500, 1000);
+
+  console.log('Submitting login form...');
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30000 }),
+    page.click('button[type="submit"], button:contains("Log in"), input[type="submit"]'),
+  ]);
+  await randomDelay(1000, 2000);
+
+  console.log('Login successful!');
+}
+
+// Find and start the first available survey
+async function findAndStartSurvey(page: Page, surveyUrl?: string): Promise<string | null> {
+  if (surveyUrl) {
+    console.log(`Navigating to specific survey: ${surveyUrl}`);
+    await page.goto(surveyUrl, { waitUntil: 'networkidle2' });
+    return surveyUrl;
+  }
+
+  console.log('Looking for available surveys...');
+  await page.goto(DASHBOARD_URL, { waitUntil: 'networkidle2' });
+  await randomDelay(1000, 2000);
+
+  // Try to find survey links
+  const surveySelectors = [
+    'a[href*="survey"]',
+    'button:contains("Start Survey")',
+    '.survey-card a',
+    '[data-testid*="survey"] a',
+  ];
+
+  for (const selector of surveySelectors) {
+    try {
+      const elements = await page.$$(selector);
+      if (elements.length > 0) {
+        console.log(`Found ${elements.length} potential surveys`);
+        await randomDelay(500, 1000);
+        await elements[0].click();
+        await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 15000 });
+        return page.url();
+      }
+    } catch (err) {
+      continue;
+    }
+  }
+
+  console.log('No surveys found');
+  return null;
+}
+
+// Answer survey questions intelligently
+async function answerSurveyQuestion(page: Page): Promise<boolean> {
+  await randomDelay(800, 1500);
+
+  // Handle radio buttons
+  const radioButtons = await page.$$('input[type="radio"]:not(:checked)');
+  if (radioButtons.length > 0) {
+    const randomIndex = Math.floor(Math.random() * Math.min(radioButtons.length, 3));
+    console.log(`Selecting radio option ${randomIndex + 1} of ${radioButtons.length}`);
+    await randomDelay(300, 700);
+    await radioButtons[randomIndex].click();
+    return true;
+  }
+
+  // Handle checkboxes
+  const checkboxes = await page.$$('input[type="checkbox"]:not(:checked)');
+  if (checkboxes.length > 0) {
+    const numToCheck = Math.floor(Math.random() * Math.min(checkboxes.length, 3)) + 1;
+    console.log(`Checking ${numToCheck} checkbox(es) of ${checkboxes.length}`);
+    for (let i = 0; i < numToCheck; i++) {
+      await randomDelay(300, 600);
+      await checkboxes[i].click();
+    }
+    return true;
+  }
+
+  // Handle select dropdowns
+  const selects = await page.$$('select');
+  if (selects.length > 0) {
+    console.log(`Found ${selects.length} dropdown(s)`);
+    for (const select of selects) {
+      const options = await select.$$('option');
+      if (options.length > 1) {
+        const randomIndex = Math.floor(Math.random() * (options.length - 1)) + 1;
+        const value = await options[randomIndex].evaluate((el: any) => el.value);
+        await randomDelay(300, 600);
+        await select.select(value);
+      }
+    }
+    return true;
+  }
+
+  // Handle text inputs
+  const textInputs = await page.$$('input[type="text"]:not([value]), textarea:not([value])');
+  if (textInputs.length > 0) {
+    console.log(`Found ${textInputs.length} text input(s)`);
+    const sampleTexts = ['Great product', 'Good experience', 'Satisfied', 'Yes', 'No'];
+    for (const input of textInputs) {
+      const text = sampleTexts[Math.floor(Math.random() * sampleTexts.length)];
+      await randomDelay(300, 600);
+      await input.type(text, { delay: Math.random() * 50 + 30 });
+    }
+    return true;
+  }
+
+  return false;
+}
+
+// Try to advance to next page
+async function advanceToNextPage(page: Page): Promise<boolean> {
+  const nextButtonSelectors = [
+    'button:contains("Next")',
+    'button:contains("Continue")',
+    'input[type="submit"]',
+    'button[type="submit"]',
+    '[data-testid*="next"]',
+    '[data-testid*="continue"]',
+    'a:contains("Next")',
+  ];
+
+  for (const selector of nextButtonSelectors) {
+    try {
+      const button = await page.$(selector);
+      if (button) {
+        console.log('Clicking next button...');
+        await randomDelay(800, 1500);
+        await Promise.race([
+          page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 10000 }),
+          button.click(),
+        ]);
+        return true;
+      }
+    } catch (err) {
+      continue;
+    }
+  }
+
+  return false;
+}
+
+// Check if survey is complete
+async function isSurveyComplete(page: Page): Promise<boolean> {
+  const completionPhrases = [
+    'thank you',
+    'complete',
+    'finished',
+    'all done',
+    'survey complete',
+    'congratulations',
+  ];
+
+  const bodyText = await page.evaluate(() => document.body.innerText.toLowerCase());
+  
+  return completionPhrases.some(phrase => bodyText.includes(phrase));
+}
+
+// Main bot execution
+async function runBot(options: BotOptions) {
+  const {
+    email = process.env.SURVEYJUNKIE_EMAIL,
+    password = process.env.SURVEYJUNKIE_PASSWORD,
+    surveyUrl,
+    headless = true,
+    maxSteps = 50,
+    idleTimeout = 30000,
+  } = options;
+
+  if (!email || !password) {
+    throw new Error('Email and password are required (via CLI or environment variables)');
+  }
+
+  console.log('Launching browser...');
+  const browser: Browser = await puppeteer.launch({
+    headless: headless,
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-blink-features=AutomationControlled',
+      '--disable-web-security',
+      '--disable-features=IsolateOrigins,site-per-process',
+      '--window-size=1920,1080',
+    ],
+  });
+
+  const page = await browser.newPage();
+  
+  // Set realistic viewport
+  await page.setViewport({
+    width: 1920 + Math.floor(Math.random() * 100),
+    height: 1080 + Math.floor(Math.random() * 100),
+  });
+
+  // Set realistic user agent
+  await page.setUserAgent(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
+  );
+
+  // Setup stealth mode
+  await setupStealthMode(page);
+
+  // Block unnecessary resources to speed up
+  await page.setRequestInterception(true);
+  page.on('request', (req) => {
+    const resourceType = req.resourceType();
+    if (['image', 'font', 'media'].includes(resourceType)) {
+      req.abort();
+    } else {
+      req.continue();
+    }
+  });
+
+  try {
+    // Login
+    await login(page, email, password);
+
+    // Find or start survey
+    const currentSurvey = await findAndStartSurvey(page, surveyUrl);
+    if (!currentSurvey) {
+      console.log('No surveys available at this time');
+      await browser.close();
+      return;
+    }
+
+    console.log(`Starting survey at: ${currentSurvey}`);
+
+    // Complete survey steps
+    for (let step = 0; step < maxSteps; step++) {
+      console.log(`\n--- Step ${step + 1}/${maxSteps} ---`);
+
+      // Check if complete
+      if (await isSurveyComplete(page)) {
+        console.log('\n✓ Survey completed successfully!');
+        break;
+      }
+
+      // Answer questions on current page
+      const answeredSomething = await answerSurveyQuestion(page);
+      
+      if (!answeredSomething) {
+        console.log('No questions found on this page');
+      }
+
+      // Try to advance
+      const advanced = await advanceToNextPage(page);
+      
+      if (!advanced) {
+        console.log('Could not find next button, survey might be complete or stuck');
+        break;
+      }
+
+      await randomDelay(1000, 2000);
+    }
+
+    console.log('\nBot execution complete!');
+    await randomDelay(2000, 3000);
+
+  } catch (error) {
+    console.error('Error during bot execution:', error);
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+// Parse CLI arguments
+function parseArgs(): BotOptions {
+  const args = process.argv.slice(2);
+  const options: BotOptions = {};
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    
+    if (arg.startsWith('--survey=')) {
+      options.surveyUrl = arg.split('=')[1];
+    } else if (arg.startsWith('--headless=')) {
+      options.headless = arg.split('=')[1] === 'true';
+    } else if (arg.startsWith('--max-steps=')) {
+      options.maxSteps = parseInt(arg.split('=')[1], 10);
+    } else if (arg.startsWith('--idle-timeout=')) {
+      options.idleTimeout = parseInt(arg.split('=')[1], 10);
+    }
+  }
+
+  return options;
+}
+
+// Run the bot
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const options = parseArgs();
+  runBot(options).catch(console.error);
+}
+
+export { runBot, BotOptions };
