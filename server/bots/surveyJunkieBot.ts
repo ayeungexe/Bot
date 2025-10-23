@@ -245,7 +245,11 @@ async function findAndStartSurvey(page: Page, surveyUrl?: string): Promise<strin
   if (surveyClicked) {
     console.log('Found available survey');
     await randomDelay(500, 1000);
-    await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 15000 });
+    try {
+      await page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 });
+    } catch (err) {
+      console.log('Navigation timeout, but continuing with current page...');
+    }
     return page.url();
   }
 
