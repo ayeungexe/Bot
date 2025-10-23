@@ -85,10 +85,32 @@ async function login(page: Page, email: string, password: string): Promise<void>
   await randomDelay(500, 1000);
 
   console.log('Submitting login form...');
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30000 }),
-    page.click('button[type="submit"], button:contains("Log in"), input[type="submit"]'),
-  ]);
+  
+  // Find submit button by text content
+  const submitButton = await page.evaluate(() => {
+    const buttons = Array.from(document.querySelectorAll('button, input[type="submit"]'));
+    const submitBtn = buttons.find(btn => {
+      const text = btn.textContent?.toLowerCase() || '';
+      const type = btn.getAttribute('type')?.toLowerCase() || '';
+      return text.includes('log in') || text.includes('sign in') || type === 'submit';
+    });
+    if (submitBtn && submitBtn instanceof HTMLElement) {
+      submitBtn.click();
+      return true;
+    }
+    return false;
+  });
+  
+  if (submitButton) {
+    await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30000 });
+  } else {
+    // Fallback to regular selector
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30000 }),
+      page.click('button[type="submit"]'),
+    ]);
+  }
+  
   await randomDelay(1000, 2000);
 
   console.log('Login successful!');
@@ -106,27 +128,34 @@ async function findAndStartSurvey(page: Page, surveyUrl?: string): Promise<strin
   await page.goto(DASHBOARD_URL, { waitUntil: 'networkidle2' });
   await randomDelay(1000, 2000);
 
-  // Try to find survey links
-  const surveySelectors = [
-    'a[href*="survey"]',
-    'button:contains("Start Survey")',
-    '.survey-card a',
-    '[data-testid*="survey"] a',
-  ];
-
-  for (const selector of surveySelectors) {
-    try {
-      const elements = await page.$$(selector);
-      if (elements.length > 0) {
-        console.log(`Found ${elements.length} potential surveys`);
-        await randomDelay(500, 1000);
-        await elements[0].click();
-        await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 15000 });
-        return page.url();
-      }
-    } catch (err) {
-      continue;
+  // Try to find survey links by text content and href
+  const surveyClicked = await page.evaluate(() => {
+    const elements = [
+      ...Array.from(document.querySelectorAll('a[href*="survey"]')),
+      ...Array.from(document.querySelectorAll('.survey-card a')),
+      ...Array.from(document.querySelectorAll('button')),
+    ];
+    
+    const surveyEl = elements.find(el => {
+      const text = el.textContent?.toLowerCase() || '';
+      const href = el.getAttribute('href') || '';
+      return text.includes('start survey') || 
+             text.includes('take survey') || 
+             href.includes('survey');
+    });
+    
+    if (surveyEl && surveyEl instanceof HTMLElement) {
+      surveyEl.click();
+      return true;
     }
+    return false;
+  });
+
+  if (surveyClicked) {
+    console.log('Found available survey');
+    await randomDelay(500, 1000);
+    await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 15000 });
+    return page.url();
   }
 
   console.log('No surveys found');
@@ -193,30 +222,44 @@ async function answerSurveyQuestion(page: Page): Promise<boolean> {
 
 // Try to advance to next page
 async function advanceToNextPage(page: Page): Promise<boolean> {
-  const nextButtonSelectors = [
-    'button:contains("Next")',
-    'button:contains("Continue")',
-    'input[type="submit"]',
-    'button[type="submit"]',
-    '[data-testid*="next"]',
-    '[data-testid*="continue"]',
-    'a:contains("Next")',
-  ];
+  await randomDelay(800, 1500);
+  
+  // Find and click next button by text content
+  const buttonClicked = await page.evaluate(() => {
+    const elements = [
+      ...Array.from(document.querySelectorAll('button')),
+      ...Array.from(document.querySelectorAll('input[type="submit"]')),
+      ...Array.from(document.querySelectorAll('a')),
+    ];
+    
+    const nextBtn = elements.find(el => {
+      const text = el.textContent?.toLowerCase() || '';
+      const type = el.getAttribute('type')?.toLowerCase() || '';
+      const testId = el.getAttribute('data-testid')?.toLowerCase() || '';
+      
+      return text.includes('next') || 
+             text.includes('continue') || 
+             text.includes('submit') ||
+             type === 'submit' ||
+             testId.includes('next') ||
+             testId.includes('continue');
+    });
+    
+    if (nextBtn && nextBtn instanceof HTMLElement) {
+      nextBtn.click();
+      return true;
+    }
+    return false;
+  });
 
-  for (const selector of nextButtonSelectors) {
+  if (buttonClicked) {
+    console.log('Clicking next button...');
     try {
-      const button = await page.$(selector);
-      if (button) {
-        console.log('Clicking next button...');
-        await randomDelay(800, 1500);
-        await Promise.race([
-          page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 10000 }),
-          button.click(),
-        ]);
-        return true;
-      }
+      await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 10000 });
+      return true;
     } catch (err) {
-      continue;
+      // Navigation might not happen, that's ok
+      return true;
     }
   }
 
